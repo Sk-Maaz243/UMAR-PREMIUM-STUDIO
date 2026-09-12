@@ -1,0 +1,121 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 0. Global Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      // Check if user UID exists in the 'admins' collection or matches specific hardcoded admins
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.uid == "9zRCMgH1xKdDbBy6Ts3tEs9pI2x1" ||
+        request.auth.token.email == "saumam@umarstudio.com"
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]*$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validations ---
+
+    function isValidSetting(data) {
+      // Required fields for the final document
+      let requiredFields = ['whatsappNumber', 'address', 'heroBgImage', 'galleryImages', 'priceCustom', 'priceReadyMade'];
+      
+      // We check if the fields are valid IF they are present.
+      // We don't strictly enforce all keys yet to allow for gradual migration/seeding.
+      // However, we MUST ensure types are correct.
+      return (data.get('whatsappNumber', '') is string && data.get('whatsappNumber', '').size() <= 30)
+        && (data.get('address', '') is string && data.get('address', '').size() <= 1000)
+        && (data.get('heroBgImage', '') is string && data.get('heroBgImage', '').size() <= 2000000)
+        && (data.get('galleryImages', []) is list && data.get('galleryImages', []).size() <= 50)
+        && (data.get('priceCustom', 0) is number && data.get('priceCustom', 0) >= 0)
+        && (data.get('priceReadyMade', 0) is number && data.get('priceReadyMade', 0) >= 0);
+    }
+
+    function isValidProduct(data) {
+      let requiredFields = ['name', 'price', 'image', 'timestamp'];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().size() == requiredFields.size()
+        && data.name is string && data.name.size() <= 200
+        && data.price is number && data.price >= 0
+        && data.image is string && data.image.size() <= 1000000
+        && (data.timestamp is timestamp || data.timestamp is number);
+    }
+
+    function isValidServicePlan(data) {
+      let requiredFields = ['id', 'title', 'desc', 'price', 'image'];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().size() == requiredFields.size()
+        && data.id is string
+        && data.title is string && data.title.size() <= 100
+        && data.desc is string && data.desc.size() <= 1000
+        && data.price is string && data.price.size() <= 100
+        && data.image is string && data.image.size() <= 1000000;
+    }
+
+    function isValidReview(data) {
+      let requiredFields = ['name', 'rating', 'message', 'timestamp', 'images'];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().size() == requiredFields.size()
+        && data.name is string && data.name.size() <= 100
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.message is string && data.message.size() <= 2000
+        && (data.timestamp is timestamp || data.timestamp is number)
+        && data.images is list && data.images.size() <= 5;
+    }
+
+    // --- Collection Routes ---
+
+    match /settings/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidSetting(incoming());
+      allow delete: if false; // Security: Settings doc should never be deleted by client
+    }
+
+    match /products/{productId} {
+      allow list, get: if true;
+      allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming());
+      allow update: if isAdmin() && isValidProduct(incoming());
+      allow delete: if isAdmin();
+    }
+
+    match /servicePlans/{planId} {
+      allow list, get: if true;
+      allow create, update: if isAdmin() && isValidServicePlan(incoming());
+      allow delete: if isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow list, get: if true;
+      allow create: if isValidReview(incoming()) && (incoming().timestamp == request.time || incoming().timestamp == request.time.toMillis());
+      allow update, delete: if isAdmin();
+    }
+
+    match /admins/{adminUid} {
+      allow read: if isSignedIn() && request.auth.uid == adminUid;
+      allow write: if false; // Only manageable via Firebase Console or special script
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "entities": {
+    "Setting": {
+      "title": "Application Settings",
+      "description": "Global configuration for the studio",
+      "type": "object",
+      "properties": {
+        "whatsappNumber": { "type": "string" },
+        "priceCustom": { "type": "number" },
+        "priceReadyMade": { "type": "number" },
+        "address": { "type": "string" },
+        "heroBgImage": { "type": "string" },
+        "galleryImages": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["whatsappNumber", "address", "heroBgImage"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Featured items in the collection",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "price": { "type": "number" },
+        "image": { "type": "string" },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["name", "price", "image", "timestamp"]
+    },
+    "ServicePlan": {
+      "title": "Service Plan",
+      "description": "Available stitching services",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "desc": { "type": "string" },
+        "price": { "type": "string" },
+        "image": { "type": "string" }
+      },
+      "required": ["id", "title", "desc", "price", "image"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer feedback",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "rating": { "type": "number" },
+        "message": { "type": "string" },
+        "images": { "type": "array", "items": { "type": "string" } },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["name", "rating", "message", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/settings/main": {
+      "schema": "Setting",
+      "description": "Main application settings"
+    },
+    "/products/{productId}": {
+      "schema": "Product",
+      "description": "Collection of featured products"
+    },
+    "/servicePlans/{planId}": {
+      "schema": "ServicePlan",
+      "description": "List of available services"
+    },
+    "/reviews/{reviewId}": {
+      "schema": "Review",
+      "description": "User reviews"
+    }
+  }
+}

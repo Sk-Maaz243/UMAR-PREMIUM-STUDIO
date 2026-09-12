@@ -1,0 +1,91 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    // For this simple app, we'll assume any signed-in user with a specific domain or verified email is admin for now,
+    // but better would be a check against an admins collection.
+    // The user didn't specify an admin email, so we'll check if they exist in a hidden 'admins' collection.
+    function isAdmin() {
+      return isSignedIn() && isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // --- Entity Validations ---
+
+    function isValidSetting(data) {
+      return data.keys().hasAll(['whatsappNumber', 'address', 'heroBgImage'])
+        && data.whatsappNumber is string && data.whatsappNumber.size() <= 20
+        && data.address is string && data.address.size() <= 500
+        && data.heroBgImage is string && data.heroBgImage.size() <= 2000;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['name', 'price', 'image', 'timestamp'])
+        && data.name is string && data.name.size() <= 200
+        && data.price is number && data.price >= 0
+        && data.image is string && data.image.size() <= 2000
+        && data.timestamp is number;
+    }
+
+    function isValidServicePlan(data) {
+      return data.keys().hasAll(['id', 'title', 'desc', 'price', 'image'])
+        && data.id is string
+        && data.title is string && data.title.size() <= 100
+        && data.desc is string && data.desc.size() <= 1000
+        && data.price is string && data.price.size() <= 50
+        && data.image is string;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['name', 'rating', 'message', 'timestamp'])
+        && data.name is string && data.name.size() <= 100
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.message is string && data.message.size() <= 2000
+        && data.timestamp is number;
+    }
+
+    // --- Collection Matches ---
+
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidSetting(request.resource.data);
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidProduct(request.resource.data);
+    }
+
+    match /servicePlans/{planId} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidServicePlan(request.resource.data);
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if true && isValidReview(request.resource.data); // Anyone can leave a review? Or restricted?
+      allow update, delete: if isAdmin();
+    }
+
+    match /admins/{adminId} {
+      allow read: if isSignedIn() && request.auth.uid == adminId;
+      allow write: if false; // Admins must be provisioned manually or via console
+    }
+  }
+}
